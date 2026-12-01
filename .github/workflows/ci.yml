@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: v2
+      - name: Rust tests
+        run: cargo test --locked
+      - name: Rust release build
+        run: cargo build --release --locked
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Python proof-validator checks
+        run: python3 tests/validate_proof.py
+      - name: Python syntax check (v0 miner)
+        run: python3 -c "import ast,sys; ast.parse(open('../v0/miner.py').read()); print('ok')"
