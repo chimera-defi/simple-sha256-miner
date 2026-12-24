@@ -70,7 +70,9 @@ impl Store {
             None => Intervals::default(),
         };
         let mut hdr_ok = false;
+        let mut torn_tail = false;
         if let Some(txt) = read_optional(&dir.join("journal.log"))? {
+            torn_tail = !txt.is_empty() && !txt.ends_with('\n');
             let mut lines = txt.lines().peekable();
             if let Some(h) = lines.next_if(|l| l.starts_with("H ")) {
                 if h != header {
@@ -96,6 +98,10 @@ impl Store {
             .open(dir.join("journal.log"))?;
         if journal.metadata()?.len() == 0 {
             writeln!(journal, "{header}")?;
+            journal.sync_all()?;
+        } else if torn_tail {
+            // end the torn fragment so the next record starts on its own line
+            writeln!(journal)?;
             journal.sync_all()?;
         }
         File::open(dir)?.sync_all()?; // make the journal's directory entry durable

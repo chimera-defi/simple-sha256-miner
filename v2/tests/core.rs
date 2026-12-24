@@ -100,6 +100,35 @@ fn state_is_bound_to_settings_and_survives_a_torn_journal() {
 }
 
 #[test]
+fn records_appended_after_a_torn_journal_tail_are_kept() {
+    // a crash mid-write leaves a partial last line with no newline; the next fsynced
+    // record must start on its own line, not be glued onto the fragment and dropped
+    let d = std::env::temp_dir().join(format!("vm-torn-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let a = spec(Algo::Sha256, Enc::Base64, "aa").key();
+    let mut s = Store::open(&d, &a, 8).unwrap();
+    s.append(&[(0, 8)]).unwrap();
+    drop(s);
+    use std::io::Write;
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(d.join("journal.log"))
+        .unwrap()
+        .write_all(b"D 100 20")
+        .unwrap();
+    let mut s = Store::open(&d, &a, 8).unwrap();
+    s.append(&[(8, 16)]).unwrap();
+    drop(s);
+    let s = Store::open(&d, &a, 8).unwrap();
+    assert_eq!(
+        s.done.total(),
+        16,
+        "a record fsynced after a torn tail was lost"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
 fn intervals_merge() {
     let mut i = Intervals::default();
     i.insert(0, 10);
